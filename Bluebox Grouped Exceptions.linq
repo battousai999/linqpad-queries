@@ -26,7 +26,7 @@ async Task Main()
     var sql = @"DECLARE @topId INT = (SELECT MAX(Id) FROM dbo.ExceptionLog);
 DECLARE @guardId INT = (@topId - 500000);
 
-SELECT TOP 30000 LogDateTime at TIME ZONE 'Mountain Standard Time' AS dt, * FROM dbo.ExceptionLog
+SELECT TOP 50000 LogDateTime at TIME ZONE 'Mountain Standard Time' AS dt, * FROM dbo.ExceptionLog
 WHERE id > @guardId -- AND context = '20735199'
 ORDER BY Id DESC;";
 
@@ -45,12 +45,16 @@ ORDER BY Id DESC;";
 
     var grouped = list.GroupBy(x => x.StackTrace).Select(x =>
     {
-        var exceptions = x.ToList();
+        var exceptions = x.OrderByDescending(x => x.dt).ToList();
         
         return new Group 
         { 
             StackTrace = x.Key, 
-            ExceptionType = exceptions.First().ExceptionType,
+            ExceptionType = String.Join(", ", exceptions.Select(x => x.ExceptionType).Distinct()), //exceptions.First().ExceptionType,
+            Messages = exceptions
+                .GroupBy(x => x.Message, (message, list) => new CountedMessages { Message = message, Count = list.Count() })
+                .OrderByDescending(x => x.Count)
+                .ToList(),
             Exceptions = exceptions };
     });
     
@@ -63,7 +67,14 @@ public class Group
 {
     public string StackTrace { get; set; }
     public string ExceptionType { get; set; }
+    public List<CountedMessages> Messages { get; set; }
     public List<LoggedException> Exceptions { get; set; }
+}
+
+public class CountedMessages
+{
+    public int Count { get; set; }
+    public string Message { get; set; }
 }
 
 public class LoggedException
